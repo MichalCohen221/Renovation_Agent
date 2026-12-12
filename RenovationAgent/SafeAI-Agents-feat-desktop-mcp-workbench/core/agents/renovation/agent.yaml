@@ -1,0 +1,89 @@
+# Declarative config for the renovation (עוזר שיפוץ) agent.
+# Like every agent: changing behavior means editing this YAML, not the runtime.
+
+name: renovation
+display_name: "עוזר שיפוץ"
+description: >-
+  עוזר שיפוץ לבית: עונה על שאלות בנושאי שיפוץ (מאגר ידע + חיפוש ברשת) ומחפש ומשווה
+  מחירים למוצרי שיפוץ בישראל. לא מטפל בריצוף ובחיפוי קירות.
+
+# לעברית איכותית עדיף anthropic/claude-sonnet-4.5 (ראה CLAUDE.md §3).
+model: "google/gemma-4-31b-it:free"          # answers + price extraction
+classifier_model: "google/gemma-4-31b-it:free"  # routing (cheap model is enough)
+
+max_output_tokens: 900
+budget_tokens: 12000                         # hard cap per run (several model calls)
+
+tools:
+  - web
+  - rag
+
+skills:
+  - israeli-renovation
+
+gates: []
+
+# --- routing --------------------------------------------------------------------------
+# Deterministic keyword gates run BEFORE the LLM classifier. Flooring / wall cladding is
+# out of scope by product decision: the agent shows a fixed notice and never shows prices.
+routing:
+  excluded_keywords: [ריצוף, אריח, אריחים, חיפוי, חיפויים, פרקט, קרמיקה, פורצלן,
+                      גרניט פורצלן, שיש לרצפה, טיח דקורטיבי, flooring, tiles, tile, cladding]
+  price_keywords: [מחיר, מחירים, כמה עולה, כמה עולים, עלות, זול, הכי זול, השוואת מחירים,
+                   השוואה, מבצע, מבצעים, לקנות, איפה קונים, איפה לקנות, ₪, שקל]
+  # In-scope products: a flooring word next to one of these is NOT auto-excluded.
+  product_keywords: [אמבטיה, אמבטיות, מקלחון, ברז, ברזים, סוללה, כרכוב, כרכובים, גבס, דשא,
+                     כיור, כיורים, ארון, מזגן, מזגנים, אסלה]
+  # Used only when the LLM classifier is unavailable (mock mode / model error).
+  renovation_keywords: [שיפוץ, שיפוצים, אמבטיה, אמבטיות, מקלחת, מקלחון, ברז, ברזים, סוללה,
+                        כרכוב, כרכובים, גבס, דשא, כיור, כיורים, ארון, מזגן, מזגנים, אינסטלציה,
+                        צבע, צביעה, טיח, איטום, תאורה, מטבח, שירותים, אסלה, דלת, חלון, נגר,
+                        חשמלאי, קבלן, מעקה, פרגולה, תקרה, קיר, רטיבות, בידוד, חדר רחצה]
+
+# --- predefined product categories (the CLI menu in step 3 reads this list) ----------
+categories:
+  - {id: bathtub, name: "אמבטיה", query: "אמבטיה"}
+  - {id: shower_mixer, name: "ברז מקלחת / סוללה סמויה", query: "סוללה סמויה למקלחת"}
+  - {id: shower_accessories, name: "אביזרי מקלחת", query: "סט מקלחת ראש גשם"}
+  - {id: cornice, name: "כרכובים", query: "כרכוב פוליאוריטן"}
+  - {id: drywall, name: "לוחות גבס", query: "לוח גבס"}
+  - {id: artificial_grass, name: "דשא סינטטי", query: "דשא סינטטי למ\"ר"}
+  - {id: sink, name: "כיור", query: "כיור"}
+  - {id: bathroom_cabinet, name: "ארון אמבטיה", query: "ארון אמבטיה"}
+  - {id: air_conditioner, name: "מזגן", query: "מזגן עילי"}
+
+# --- RAG knowledge base ---------------------------------------------------------------
+rag:
+  corpus_dir: corpus
+  top_k: 4
+  min_score: 3.5        # below this the knowledge base is "not good enough" -> web fallback
+  refresh_days: 120     # volatile docs (trends, new models) are refreshed every ~4 months
+
+# --- web search -----------------------------------------------------------------------
+web:
+  max_results: 8
+  price_query_suffix: "מחיר ₪"
+  knowledge_query_suffix: "שיפוץ"
+  max_price_attempts: 2  # evaluator gate may send the search back once with a wider query
+  domain_allowlist:
+    - html.duckduckgo.com
+
+guardrails:
+  input: true
+  output: true
+
+# --- cost report ----------------------------------------------------------------------
+# Real prices are read from OpenRouter's model list. For free models we also show a
+# theoretical cost at this equivalent paid rate (USD per 1M tokens: [input, output]).
+pricing:
+  theoretical_per_million: [0.5, 1.5]
+  overrides_per_million: {}
+
+# --- evals (evals/compare_models.py, cost_eval.py, scope_eval.py) ----------------------
+# Check model slugs at https://openrouter.ai/api/v1/models before running.
+evals:
+  models:
+    - "google/gemma-4-31b-it:free"
+    - "qwen/qwen3-next-80b-a3b-instruct:free"
+    - "anthropic/claude-sonnet-4.5"          # paid model (required by the cost eval)
+  judge_model: "anthropic/claude-sonnet-4.5" # one fixed judge for every comparison

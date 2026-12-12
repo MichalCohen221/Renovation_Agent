@@ -1,0 +1,43 @@
+# Declarative config for the onboarding-mentor (חונך) agent.
+#
+# Teaches a new developer through a project step by step: follows an authored curriculum,
+# grounds every explanation by reading the real code, checks understanding before advancing,
+# and persists progress so the learner can resume later.
+#
+# GENERIC: to onboard a different project, change `project_root` and rewrite curriculum.yaml.
+
+name: onboarding_mentor
+display_name: "חונך"
+description: "מלווה מפתחים חדשים בפרויקט צעד אחר צעד: סיור מודרך בקוד, בדיקת הבנה, ומעקב התקדמות."
+
+# Tool calling needs a capable model. Free tiers vary; for quality Hebrew prefer Sonnet.
+model: "anthropic/claude-sonnet-4.5"
+max_output_tokens: 1400
+budget_tokens: 30000
+
+# Upper bound on model<->tool round-trips per turn.
+max_tool_iters: 6
+
+# The project the mentor onboards. Absolute path, or relative to this agent's folder.
+project_root: "C:/Users/P0040012/Downloads/ATICoreAndProjects/ATICoreAndProjects/AutomationHKK/AutomationHKK"
+
+# Where the curriculum ("the route") comes from.
+#   source: authored  -> reads the curriculum.yaml below (hand-written spine).
+#   source: tfs_wiki  -> [future] builds lessons from a TFS wiki given only a `route`.
+curriculum:
+  source: authored
+  path: curriculum.yaml
+
+# Read-only, project-scoped toolbelt: read_file / list_dir / search_text / find_references.
+tools:
+  - project_reader
+
+# SKILL.md — the mentor persona + pedagogy, injected into the system prompt.
+skills:
+  - onboarding-mentor
+
+gates: []
+
+guardrails:
+  input: true
+  output: true

@@ -1,0 +1,48 @@
+{
+  "name": "Renovation Assistant Agent",
+  "version": "1.0.0",
+  "description": "A Hebrew home-renovation assistant: answers renovation questions from a curated knowledge base (RAG, refreshed every 4 months) and web search, and searches and compares prices of renovation products in Israel. Flooring and wall cladding are excluded: the agent recommends a physical store and never shows prices for them.",
+  "creator_name": "REPLACE_WITH_YOUR_NAME",
+  "contact_information": "REPLACE_WITH_YOUR_EMAIL",
+  "release_date": "2026-12-09",
+  "repository_url": "https://github.com/REPLACE_USERNAME/REPLACE_REPO",
+  "download_url": "https://github.com/REPLACE_USERNAME/REPLACE_REPO/releases/download/v1.0.0/agent.exe",
+  "target_audience": "Private homeowners planning a home renovation in Israel",
+  "professional_fields": [
+    "Home Renovation",
+    "Interior Finishing",
+    "Consumer Price Comparison"
+  ],
+  "tasks_capable_of_performing": [
+    "Renovation product price search and comparison (ILS)",
+    "Renovation knowledge Q&A (materials, suitability, installation tips)",
+    "Design trend updates refreshed every 4 months",
+    "Shopping list price lookup from a local text file",
+    "Exporting price results to CSV and conversation summaries to text"
+  ],
+  "examples_of_suitable_questions": [
+    "כמה עולה סוללה סמויה למקלחת?",
+    "איזה גבס מתאים לחדר רחצה?",
+    "מה ההבדל בין אמבטיה אקרילית לאמבטיית פלדה?"
+  ],
+  "technical_specifications": {
+    "framework": "LangGraph",
+    "llm_provider": "OpenRouter",
+    "supported_models": [
+      "google/gemma-4-31b-it:free",
+      "qwen/qwen3-next-80b-a3b-instruct:free",
+      "anthropic/claude-sonnet-4.5"
+    ],
+    "features_enabled": {
+      "rag": true,
+      "web_search": true,
+      "code_execution": false,
+      "mcp_support": false
+    },
+    "required_permissions": [
+      "network_access",
+      "local_file_read",
+      "local_file_write"
+    ]
+  }
+}

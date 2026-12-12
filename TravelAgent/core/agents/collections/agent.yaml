@@ -1,0 +1,33 @@
+# Declarative config for the collections (סוכן הגבייה) agent — quote-intake slice.
+# Adding/changing an agent should mean editing YAML like this — not the runtime.
+
+name: collections
+display_name: "סוכן הגבייה"
+description: "קולט הצעת מחיר שהאדריכלית כבר כתבה, מנתח שלבים וסכום, ומברר תנאי תשלום."
+
+# Extracting structured fields (fee, stages, percentages) reliably from free-text Hebrew
+# needs a capable model — same choice as onboarding_mentor, per CLAUDE.md guidance that
+# free-tier OpenRouter models are not reliable enough for quality Hebrew.
+model: "anthropic/claude-sonnet-4.5"
+
+max_output_tokens: 1200
+budget_tokens: 20000                    # hard cap per run (enforced in provider)
+
+# This slice is pure conversation/extraction — no tools yet. Reading an uploaded PDF quote
+# (vs. pasted text) would need a tool; add one only when this agent actually needs it.
+tools: []
+
+# Skills (SKILL.md domain knowledge) injected into the system prompt: how Israeli
+# architects structure quotes (stages, fee models) so the extraction step recognizes them.
+skills:
+  - collections-agent
+
+# Human-in-the-loop gates: none yet. The product plan's trust rule ("no email ever goes
+# out without her seeing it first") applies once this agent can send anything — it can't
+# yet, it only talks to her.
+gates: []
+
+# Guardrails always apply (local policies + SafeAI if enabled in config/default.yaml).
+guardrails:
+  input: true
+  output: true

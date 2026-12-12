@@ -1,0 +1,17 @@
+{
+  "display_name": "לקוח לדוגמה",
+  "memberships": [
+    {"name": "חבר", "notes": ""},
+    {"name": "הייטק זון", "notes": ""}
+  ],
+  "loyalty_programs": [
+    {"name": "מתמיד (אל על)", "tier": "", "points_balance": 12000, "notes": ""},
+    {"name": "Booking.com Genius", "tier": "Level 2", "points_balance": null, "notes": ""}
+  ],
+  "credit_cards": [
+    {"issuer": "ישראכרט", "card_name": "FLY CARD", "notes": ""},
+    {"issuer": "מקס", "card_name": "", "notes": ""}
+  ],
+  "preferences": {"home_airport": "TLV", "default_travelers": 2, "notes": "מעדיפים טיסה ישירה"},
+  "updated_at": ""
+}

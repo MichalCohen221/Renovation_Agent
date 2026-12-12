@@ -1,0 +1,48 @@
+# Declarative config for the travel_agent (סוכן חופשות משתלמות).
+# Like every agent: adding/changing it means editing YAML here, not the runtime.
+
+name: travel_agent
+display_name: "סוכן חופשות משתלמות"
+description: >
+  מוצא את שילוב ההטבות המשתלם ביותר לחופשה לפי המועדונים, כרטיסי הנאמנות וכרטיסי
+  האשראי של הלקוח, ומדריך אותו צעד אחר צעד איך להזמין בעצמו. האייג'נט אינו מבצע רכישות.
+
+# לעברית איכותית עדיף anthropic/claude-sonnet-4.5 (ראה CLAUDE.md §3).
+model: "qwen/qwen3-next-80b-a3b-instruct:free"   # main model (parsing, options, guide)
+judge_model: "qwen/qwen3-next-80b-a3b-instruct:free"  # evaluator / scope classifier
+
+max_output_tokens: 1500
+budget_tokens: 30000                         # hard cap per run (several LLM nodes)
+
+tools:
+  - web
+  - rag
+
+skills:
+  - travel-deals
+
+# Human-in-the-loop gates. The graph stops and asks the user [Y/N] before these actions.
+gates:
+  - web_search        # sends destination + club/card NAMES (never personal data) to a search engine
+
+# Evaluator gate: how many times the options may be rebuilt after a failed evaluation.
+evaluator:
+  max_retries: 1
+  max_options: 4
+
+# Local RAG corpus of how benefit programs work (core/agents/travel_agent/corpus/).
+rag:
+  top_k: 5
+
+# Web-search tool config. Network is brokered through the PermissionBroker.
+web:
+  max_results: 5
+  recency: "m"                              # d=day, w=week, m=month, "" = no time filter
+  max_queries: 4
+  domain_allowlist:
+    - html.duckduckgo.com
+
+guardrails:
+  input: true
+  output: true
+  scope_check: true     # LLM classifier blocks out-of-scope / prompt-injection requests
