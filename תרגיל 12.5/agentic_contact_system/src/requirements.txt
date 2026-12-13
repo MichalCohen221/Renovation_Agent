@@ -1,4 +1,0 @@
-asyncio
-openai
-python-dotenv
-pydantic
