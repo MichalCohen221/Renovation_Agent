@@ -12,9 +12,14 @@ import "./App.css";
 const TOKEN_KEY = "auth_token";
 const EMAIL_KEY = "auth_email";
 
+// מצב פיתוח: VITE_SKIP_LOGIN=true מדלג על מסך הלוגאין (השרת צריך לרוץ עם AUTH_DISABLED=1).
+const SKIP_LOGIN = String(import.meta.env.VITE_SKIP_LOGIN ?? "").toLowerCase() === "true";
+
 export default function App() {
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
-  const [userEmail, setUserEmail] = useState<string | null>(() => localStorage.getItem(EMAIL_KEY));
+  const [token, setToken] = useState<string | null>(() =>
+    SKIP_LOGIN ? "dev-token" : localStorage.getItem(TOKEN_KEY));
+  const [userEmail, setUserEmail] = useState<string | null>(() =>
+    SKIP_LOGIN ? "dev@local" : localStorage.getItem(EMAIL_KEY));
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [keyMasked, setKeyMasked] = useState<string | null>(null);
   const [agents, setAgents] = useState<string[]>([]);

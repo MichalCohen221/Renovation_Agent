@@ -8,11 +8,11 @@ description: >-
   מחירים למוצרי שיפוץ בישראל. לא מטפל בריצוף ובחיפוי קירות.
 
 # לעברית איכותית עדיף anthropic/claude-sonnet-4.5 (ראה CLAUDE.md §3).
-model: "google/gemma-4-31b-it:free"          # answers + price extraction
-classifier_model: "google/gemma-4-31b-it:free"  # routing (cheap model is enough)
+model: "anthropic/claude-sonnet-4.5"          # answers + price extraction
+classifier_model: "anthropic/claude-sonnet-4.5"  # routing (cheap model is enough)
 
 max_output_tokens: 900
-budget_tokens: 12000                         # hard cap per run (several model calls)
+budget_tokens: 30000                         # hard cap per run (several model calls + search text)
 
 tools:
   - web
@@ -52,20 +52,45 @@ categories:
   - {id: bathroom_cabinet, name: "ארון אמבטיה", query: "ארון אמבטיה"}
   - {id: air_conditioner, name: "מזגן", query: "מזגן עילי"}
 
+# --- example questions shown in the UI's empty conversation ---------------------------
+examples:
+  - "כמה עולה סוללה סמויה למקלחת?"
+  - "איזה לוח גבס מתאים לחדר רחצה?"
+  - "כמה עולה מזגן עילי לחדר שינה?"
+  - "מה לבדוק לפני שקונים דשא סינטטי?"
+
 # --- RAG knowledge base ---------------------------------------------------------------
 rag:
   corpus_dir: corpus
   top_k: 4
-  min_score: 3.5        # below this the knowledge base is "not good enough" -> web fallback
+  #כמה התאמה יהיה בתשובה
+  min_score: 9        # below this the knowledge base is "not good enough" -> web fallback
   refresh_days: 120     # volatile docs (trends, new models) are refreshed every ~4 months
+  # שאלה שהמאגר לא ידע ונענתה מהרשת: הידע הקבוע שבתשובה (איך מתקינים, מה צריך) נשמר אוטומטית
+  # ב-corpus/learned. מחירים, חנויות ודגמים לא נשמרים. false = בלי שמירה.
+  learn_from_web: true
 
 # --- web search -----------------------------------------------------------------------
 web:
+  # מנוע החיפוש. זו השורה שמחליפה ביניהם:
+  #   openrouter = החיפוש המובנה של OpenRouter (עובר רק דרך openrouter.ai, כ-0.7 סנט לחיפוש)
+  #   duckduckgo = חיפוש ישיר וחינמי (לא עובד ברשת שבה DuckDuckGo חסום)
+  backend: openrouter
+  openrouter:
+    model: "openai/gpt-4o-mini"   # only triggers the search; answers still use `model` above
+    engine: exa                   # returns text quoted from each page (needed by the evaluator)
+    max_characters: 1500          # text per result
   max_results: 8
   price_query_suffix: "מחיר ₪"
   knowledge_query_suffix: "שיפוץ"
-  max_price_attempts: 2  # evaluator gate may send the search back once with a wider query
+  max_price_attempts: 2  # one more search if nothing was found, or nothing in the asked size
+  # פתיחת דף המוצר בכל חנות, כדי לקרוא ממנו את המחיר וההובלה העדכניים. הסוכן רשאי לפנות רק
+  # לחנויות שהחיפוש החזיר (בנוסף לרשימה שלמטה), ומכבד את כללי האתר (robots.txt).
+  product_pages:
+    enabled: true
+    max_per_shop: 3      # pages of the same shop are read one after the other, with a delay
   domain_allowlist:
+    - openrouter.ai
     - html.duckduckgo.com
 
 guardrails:

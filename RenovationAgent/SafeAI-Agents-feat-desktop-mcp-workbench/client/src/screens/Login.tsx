@@ -30,7 +30,7 @@ export function Login({ onAuth }: Props) {
   return (
     <div className="login-screen">
       <div className="login-card">
-        <h1 className="login-title">AI Agents Desktop</h1>
+        <h1 className="login-title">עוזר השיפוץ</h1>
 
         <div className="login-tabs">
           <button

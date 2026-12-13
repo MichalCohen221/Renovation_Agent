@@ -36,6 +36,8 @@ class Completion:
     text: str
     input_tokens: int
     output_tokens: int
+    cost_usd: float | None = None                           # as billed, when reported
+    annotations: list[dict] = field(default_factory=list)   # e.g. web-search citations
 
 
 @dataclass
@@ -57,8 +59,10 @@ class ToolTurn:
 
 class OpenRouterProvider:
     def __init__(self, *, model: str, max_output_tokens: int = 1024,
-                 budget_tokens: int | None = None, mock: bool | None = None):
+                 budget_tokens: int | None = None, mock: bool | None = None,
+                 extra_body: dict | None = None):
         self.model = model
+        self.extra_body = extra_body or {}      # extra request fields, e.g. server tools
         self.max_output_tokens = max_output_tokens
         self.budget_tokens = budget_tokens
         self._api_key = resolve_openrouter_key()
@@ -79,19 +83,22 @@ class OpenRouterProvider:
 
     def _real_complete(self, messages: list[dict], *, used_tokens: int) -> Completion:
         payload = {"model": self.model, "messages": messages,
-                   "max_tokens": self.max_output_tokens}
+                   "max_tokens": self.max_output_tokens, **self.extra_body}
         headers = {"Authorization": f"Bearer {self._api_key}",
                    "Content-Type": "application/json"}
         with httpx.Client(timeout=60) as client:
             resp = client.post(OPENROUTER_URL, json=payload, headers=headers)
             resp.raise_for_status()
             data = resp.json()
-        text = data["choices"][0]["message"]["content"]
+        message = data["choices"][0]["message"]
+        text = message.get("content") or ""
         usage = data.get("usage", {}) or {}
         in_tok = usage.get("prompt_tokens", 0)
         out_tok = usage.get("completion_tokens", 0)
         self._enforce_budget(used_tokens, in_tok, out_tok)
-        return Completion(text=text, input_tokens=in_tok, output_tokens=out_tok)
+        return Completion(text=text, input_tokens=in_tok, output_tokens=out_tok,
+                          cost_usd=usage.get("cost"),
+                          annotations=message.get("annotations") or [])
 
     # --- tool-calling turn (new) ------------------------------------------
     def complete_with_tools(self, messages: list[dict], tools: list[dict], *,

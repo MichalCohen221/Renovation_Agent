@@ -30,10 +30,14 @@ export function register(email: string, password: string): Promise<AuthResponse>
 
 // ── agents ────────────────────────────────────────────────────────────────────
 
+/** The saved login is no longer valid (expired, or the server's signing secret changed). */
+export class SessionExpiredError extends Error {}
+
 export async function fetchAgents(token: string): Promise<string[]> {
   const res = await fetch(`${BASE}/agents`, {
     headers: { Authorization: `Bearer ${token}` },
   });
+  if (res.status === 401) throw new SessionExpiredError();
   const data = await res.json();
   return data.agents as string[];
 }
@@ -80,10 +84,11 @@ export function runAgentWS(
   token: string,
   onMessage: StreamCallback,
   onDone: () => void,
-  onError: (e: Event) => void
+  onError: (e: Event) => void,
+  history: { role: "user" | "assistant"; content: string }[] = []
 ): WebSocket {
   const ws = new WebSocket(`${WS_BASE}/ws/run?token=${encodeURIComponent(token)}`);
-  ws.onopen = () => ws.send(JSON.stringify({ agent, question }));
+  ws.onopen = () => ws.send(JSON.stringify({ agent, question, history }));
   ws.onmessage = (e) => onMessage(JSON.parse(e.data));
   ws.onclose = () => onDone();
   ws.onerror = onError;

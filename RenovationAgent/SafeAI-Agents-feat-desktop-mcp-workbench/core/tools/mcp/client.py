@@ -24,7 +24,12 @@ from typing import Any
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from mcp.client.streamable_http import streamablehttp_client
+
+try:                                                    # mcp SDK 1.x
+    from mcp.client.streamable_http import streamablehttp_client
+except ImportError:                                     # mcp SDK 2.x renamed it
+    streamablehttp_client = None
+    from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
 from core.security.permissions import PermissionBroker, PermissionError_
 
@@ -73,8 +78,15 @@ class _Connection:
             )
             read, write = await self._stack.enter_async_context(stdio_client(params))
         elif self.spec.transport in ("streamable-http", "http"):
-            ctx = streamablehttp_client(self.spec.url or "", headers=self.spec.headers)
-            read, write, _ = await self._stack.enter_async_context(ctx)
+            if streamablehttp_client is not None:
+                ctx = streamablehttp_client(self.spec.url or "", headers=self.spec.headers)
+            else:
+                # 2.x takes headers through an http client, whose lifetime we own
+                http = await self._stack.enter_async_context(
+                    create_mcp_http_client(headers=self.spec.headers))
+                ctx = streamable_http_client(self.spec.url or "", http_client=http)
+            streams = await self._stack.enter_async_context(ctx)
+            read, write = streams[0], streams[1]        # 1.x also yields a session-id getter
         else:
             raise ValueError(f"unknown transport '{self.spec.transport}'")
 
@@ -90,7 +102,8 @@ class _Connection:
                 server=self.spec.name,
                 name=t.name,
                 description=t.description or "",
-                input_schema=t.inputSchema or {"type": "object", "properties": {}},
+                input_schema=(getattr(t, "input_schema", None) or getattr(t, "inputSchema", None)
+                              or {"type": "object", "properties": {}}),
             )
             for t in listed.tools
         ]
@@ -104,7 +117,7 @@ class _Connection:
             text = getattr(block, "text", None)
             parts.append(text if text is not None else f"[{getattr(block, 'type', 'content')}]")
         out = "\n".join(parts).strip()
-        if getattr(result, "isError", False):
+        if getattr(result, "is_error", False) or getattr(result, "isError", False):
             return f"[tool error] {out}"
         return out
 

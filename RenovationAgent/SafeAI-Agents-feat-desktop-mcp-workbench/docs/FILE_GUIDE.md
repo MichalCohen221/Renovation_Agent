@@ -22,6 +22,25 @@ FastAPI sidecar — ה-seam שאליו יתחבר ה-UI. Endpoints:
 
 **תיגעי בו** כשתוסיפי endpoints או תשני את לוגיקת האימות.
 
+### `core/server/renovation.py` [ממומש]
+ה-endpoints של מסך עוזר השיפוץ: רשימת המוצרים (מ-`agent.yaml`), דוח עלות, תקציר שיחה, ועדכון
+מאגר הידע בשני שלבים (הכנת טיוטה, ואז אישור או ביטול). השיחה עצמה עוברת ב-`/ws/run` הרגיל.
+
+### `client/src/screens/Renovation.tsx` [ממומש]
+מסך עוזר השיפוץ, נפתח מיד אחרי הכניסה. החלקים שלו ב-`client/src/components/renovation/`, העיצוב
+ב-`client/src/renovation.css`, הקריאות לשרת ב-`client/src/apiRenovation.ts`.
+
+### `core/memory/conversations.py` [ממומש]
+השיחות השמורות, רשימת הקניות והעלויות, בקובצי JSON בתיקייה `~/.ai-agents-desktop/conversations`.
+המסך שומר לבד דרך `client/src/useAutosave.ts`, והרשימה נמצאת ב-`HistoryPanel.tsx`.
+
+### `core/agents/renovation/learning.py` [ממומש]
+הידע שהסוכן לומד לבד מתשובות מהרשת: מה נשמר, איפה (`corpus/learned/`), מניעת כפילויות ומחיקה.
+
+### `core/tools/web/product_page.py` [ממומש]
+פותח דף מוצר בחנות וקורא ממנו מחיר ודמי משלוח עדכניים. מכבד `robots.txt` ולא עוקף חסימות.
+`core/agents/renovation/offers.py` מזהה בטקסט מידות, דמי הובלה ותקציב, בלי מודל.
+
 ### `core/__init__.py` [ממומש] — חשוב לסביבה שלך
 רץ אוטומטית בכל ייבוא של החבילה ומגדיר TLS לעבודה מאחורי נטפרי (truststore → cert store
 של Windows; fallback שמרכך את בדיקת ה-keyUsage). כיבוי: AGENTS_NO_TLS_FIX=1.
@@ -75,6 +94,10 @@ FastAPI sidecar — ה-seam שאליו יתחבר ה-UI. Endpoints:
 load_skills(agent_dir, names) טוען SKILL.md מ-`<agent>/skills/<name>/` ומזריק ל-prompt.
 דומה ל-RAG ברעיון (הזרקת טקסט ל-context), אבל סטטי וידוע מראש.
 
+### `web/` [ממומש]
+`search.py` — חיפוש DuckDuckGo. `openrouter_search.py` — החיפוש המובנה של OpenRouter (יוצא רק
+ל-openrouter.ai). סוכן השיפוץ בוחר ביניהם ב-`web.backend` ב-`agent.yaml` שלו.
+
 ### `rag/store.py` [ממומש]
 לב ה-RAG: chunk_text (פיצול לפי פסקאות), load_corpus (טוען md/txt/**pdf**),
 extract_pdf_text (pypdf), ו-LexicalIndex (אחזור BM25, פייתון טהור).
@@ -104,6 +127,7 @@ build_messages(system, user_input, history) — בונה את רשימת ההו�
 ## Auth — `core/auth/` [ממומש]
 מודול אימות משתמשים מלא, מחובר ל-MongoDB Atlas.
 - `mongo.py` — singleton client ל-Atlas; `users_collection()` עם unique index על email.
+- `local_store.py` — כש-`MONGODB_URI` לא מוגדר: משתמשים בקובץ מקומי (`~/.ai-agents-desktop`).
 - `models.py` — סכמות: `UserRegister`, `UserLogin`, `TokenResponse`.
 - `service.py` — `register_user` (bcrypt hash + insert), `login_user` (verify + רישום login event),
   `record_usage` (push שימוש לאג'נט), `create_token`/`decode_token` (JWT, תוקף שבוע).

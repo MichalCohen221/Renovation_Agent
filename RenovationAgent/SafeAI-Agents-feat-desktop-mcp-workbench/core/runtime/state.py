@@ -34,8 +34,14 @@ class AgentState(TypedDict, total=False):
     product_query: str         # normalized product to search prices for
     price_attempts: int        # how many times the price search ran (evaluator retry loop)
     search_results: list[dict] # raw web results: {title, url, snippet}
-    offers: list[dict]         # validated price offers: {title, store, price, url}
+    search_from: int           # index in search_results where the latest search round starts
+    pages: dict[str, Any]      # per result url: price/size/delivery facts read from its page
+    offers: list[dict]         # validated offers: {title, store, price, url, checked, size,
+                               #   size_match, delivery, delivery_note, total}
     eval_notes: str            # evaluator summary (kept / rejected offers)
+    full_question: str         # the question, understandable without the conversation
+    learned: dict[str, Any]    # what this run added to the knowledge base: {id, title}
+    learn_error: str           # why a new piece of knowledge could not be saved
     kb_hit: bool               # True if the local knowledge base answered well enough
     usage_by_node: dict[str, Any]  # per-node token usage (feeds the cost report)
     error: str                 # user-facing error description, if a step failed

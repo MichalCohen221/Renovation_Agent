@@ -7,11 +7,14 @@ from jose import JWTError, jwt
 from passlib.context import CryptContext
 from pymongo.errors import DuplicateKeyError
 
+from core.auth.local_store import local_jwt_secret
 from core.auth.mongo import users_collection
 
 _pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-_JWT_SECRET = os.environ.get("JWT_SECRET", "change-me-in-production")
+_JWT_SECRET = os.environ.get("JWT_SECRET", "").strip()
+if not _JWT_SECRET or _JWT_SECRET == "change-me-in-production":
+    _JWT_SECRET = local_jwt_secret()      # never sign with the public template value
 _JWT_ALGO = "HS256"
 _JWT_EXPIRE_HOURS = 24 * 7  # 1 week
 

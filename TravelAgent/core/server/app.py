@@ -48,16 +48,27 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-_bearer = HTTPBearer()
+# מצב פיתוח: AUTH_DISABLED=1 מבטל אימות ו-MongoDB (כל בקשה רצה כמשתמש dev מקומי).
+AUTH_DISABLED = os.environ.get("AUTH_DISABLED", "").lower() in ("1", "true", "yes")
+DEV_EMAIL = "dev@local"
+
+_bearer = HTTPBearer(auto_error=not AUTH_DISABLED)
 
 
-def current_user(creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> str:
+def _record_usage(email: str, agent: str) -> None:
+    if not AUTH_DISABLED:
+        record_usage(email, agent)
+
+
+def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> str:
     """מגיעים לכאן לפני נקודות קצה מוגנות, אחרי שהמשתמש שולח בקשה עם
     JWT
     בכותרת
     Authorization
     הפונקציה מפענחת את הטוקן ומחזירה את האימייל של המשתמש.
     """
+    if AUTH_DISABLED:
+        return DEV_EMAIL
     try:
         return decode_token(creds.credentials)
     except JWTError:
@@ -171,7 +182,7 @@ def run(req: RunRequest, email: str = Depends(current_user)) -> dict[str, Any]:
     """
     agent = get_agent(req.agent, mock=req.mock)
     final = run_agent(agent, req.question)
-    record_usage(email, req.agent)
+    _record_usage(email, req.agent)
     return final
 
 
@@ -185,11 +196,14 @@ async def ws_run(ws: WebSocket, token: str = Query(...)) -> None:
     JWT
     הפונקציה מריצה אג'נט ברקע ומשדרת אירועי שלבים, טוקנים ותוצאה סופית בזמן אמת.
     """
-    try:
-        email = decode_token(token)
-    except JWTError:
-        await ws.close(code=4001)
-        return
+    if AUTH_DISABLED:
+        email = DEV_EMAIL
+    else:
+        try:
+            email = decode_token(token)
+        except JWTError:
+            await ws.close(code=4001)
+            return
 
     await ws.accept()
     try:
@@ -223,7 +237,7 @@ async def ws_run(ws: WebSocket, token: str = Query(...)) -> None:
         streamer = asyncio.create_task(stream())
         final = await asyncio.to_thread(run_agent, agent, req["question"],
                                         on_event=on_event, on_token=on_token)
-        record_usage(email, req.get("agent", "plumber"))
+        _record_usage(email, req.get("agent", "plumber"))
         await asyncio.sleep(0.05)
         streamer.cancel()
         await ws.send_json({"kind": "result", "data": final})

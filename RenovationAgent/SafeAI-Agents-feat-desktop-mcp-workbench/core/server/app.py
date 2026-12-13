@@ -13,6 +13,12 @@ Tools surface for the desktop UI (new):
     POST /code/run                            -> run code in the sandbox
     GET  /files  /files/read   POST /files/write  /files/upload  -> workspace file ops
     POST /stt                                 -> transcribe uploaded audio
+
+Renovation assistant (core/server/renovation.py):
+    GET  /renovation/info                     -> products, examples, excluded notice
+    POST /renovation/cost  /summary           -> cost report, conversation summary
+    GET  /renovation/knowledge                -> knowledge base status
+    POST /renovation/knowledge/draft /decide  -> refresh with human approval
 """
 
 from __future__ import annotations
@@ -36,8 +42,10 @@ from core.agents.registry import get_agent, list_agents
 from core.auth.models import TokenResponse, UserLogin, UserRegister
 from core.auth.service import decode_token, login_user, record_usage, register_user
 from core.runtime.orchestrator import run_agent
-from core.security.api_keys import clear_key, get_stored_key, store_key
+from core.security.api_keys import (clear_key, get_stored_key, resolve_openrouter_key,
+                                    store_key)
 from core.security.secrets import load_config
+from core.server.renovation import build_router as build_renovation_router
 
 app = FastAPI(title="AI Agents Desktop — core")
 
@@ -56,6 +64,9 @@ def current_user(creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> str:
         return decode_token(creds.credentials)
     except JWTError:
         raise HTTPException(status_code=401, detail="טוקן לא תקין או פג תוקף")
+
+
+app.include_router(build_renovation_router(current_user))
 
 
 # ── auth (public) ─────────────────────────────────────────────────────────────
@@ -100,6 +111,8 @@ def key_status(email: str = Depends(current_user)) -> dict[str, Any]:
     stored = get_stored_key()
     if stored:
         return {"set": True, "masked": f"...{stored[-4:]}"}
+    if resolve_openrouter_key():          # e.g. OPENROUTER_API_KEY in .env
+        return {"set": True, "masked": "(מקובץ .env)"}
     return {"set": False, "masked": None}
 
 
@@ -142,6 +155,10 @@ async def ws_run(ws: WebSocket, token: str = Query(...)) -> None:
     try:
         req = await ws.receive_json()
         agent = get_agent(req.get("agent", "plumber"), mock=req.get("mock"))
+        # optional prior turns, so follow-ups ("and how much is it?") keep their context
+        history = [{"role": t["role"], "content": str(t.get("content", ""))[:4000]}
+                   for t in (req.get("history") or [])[-12:]
+                   if isinstance(t, dict) and t.get("role") in ("user", "assistant")]
 
         loop = asyncio.get_event_loop()
         queue: asyncio.Queue = asyncio.Queue()
@@ -159,7 +176,7 @@ async def ws_run(ws: WebSocket, token: str = Query(...)) -> None:
 
         streamer = asyncio.create_task(stream())
         final = await asyncio.to_thread(run_agent, agent, req["question"],
-                                        on_event=on_event, on_token=on_token)
+                                        history=history, on_event=on_event, on_token=on_token)
         record_usage(email, req.get("agent", "plumber"))
         await asyncio.sleep(0.05)
         streamer.cancel()

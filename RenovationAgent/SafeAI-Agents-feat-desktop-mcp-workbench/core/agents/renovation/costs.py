@@ -67,6 +67,9 @@ def cost_report(usage_by_node: dict) -> dict:
         pa, ca = rates(model)
         pt, ct = theoretical_rates(model)
         actual, theoretical = i * pa + o * ca, i * pt + o * ct
+        if u.get("cost_usd") is not None:       # billed amount (includes web-search fees)
+            actual = u["cost_usd"]
+            theoretical = max(theoretical, actual)
         rows.append({"node": node, "model": model, "input_tokens": i, "output_tokens": o,
                      "cost_usd": actual, "theoretical_cost_usd": theoretical})
         tot_a, tot_t, tok_in, tok_out = tot_a + actual, tot_t + theoretical, tok_in + i, tok_out + o

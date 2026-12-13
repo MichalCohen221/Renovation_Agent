@@ -16,6 +16,42 @@ python -m agent.cli           # או: python -m agent.cli --mock (בלי מפת�
 או מורידים את `agent.exe` מעמוד ה-Releases ומריצים אותו (המפתחות נקראים ממשתני הסביבה או
 מקובץ `.env` שנמצא באותה תיקייה).
 
+### הממשק בדפדפן
+
+צריך שני חלונות PowerShell, שניהם בתיקיית הפרויקט.
+
+```powershell
+# חלון 1: השרת
+.\.venv\Scripts\python.exe -m uvicorn core.server.app:app
+```
+
+```powershell
+# חלון 2: הממשק
+npm --prefix client run dev
+```
+
+ואז פותחים http://localhost:5173. בפעם הראשונה נרשמים עם אימייל וסיסמה. אם `MONGODB_URI` לא
+מוגדר, המשתמשים נשמרים במחשב עצמו (`~/.ai-agents-desktop`). מפתח OpenRouter נקרא מ-`.env`.
+
+השיחות, רשימת הקניות והעלויות נשמרות לבד באותה תיקייה (`conversations`), ונמצאות במסך תחת "שיחות
+קודמות" עד שמוחקים אותן. לגיבוי או למעבר מחשב מעתיקים את כל התיקייה.
+
+התקנה חד-פעמית במחשב חדש:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+npm --prefix client install
+```
+
+**מנוע החיפוש** נבחר ב-`core/agents/renovation/agent.yaml`, בשורה `backend:` שתחת `web:`:
+`openrouter` (ברירת המחדל, עובד גם כש-DuckDuckGo חסום) או `duckduckgo`.
+
+**בדיקת מחירים**: אחרי החיפוש הסוכן נכנס לדף המוצר בכל חנות וקורא ממנו את המחיר, את ההובלה ואת
+המידה. מחיר שלא ניתן היה לאמת בדף מסומן "לא נבדק". ההגדרות תחת `web: product_pages:`.
+
+### פקודות הצ'אט בטרמינל
+
 פקודות בתוך הצ'אט: `עזרה`/`help`/`?`, `תפריט` (בחירת מוצר מרשימה), `קובץ <נתיב>` (רשימת קניות
 מקובץ טקסט), `שמור` (מחירים ל-CSV, באישור), `תקציר` (ייצוא תקציר שיחה), `עדכון` (רענון מאגר
 הידע), `עלות`, `יציאה`.
@@ -44,7 +80,7 @@ answer_knowledge      evaluate_prices  (Evaluator: פוסל מחיר שלא מו
 | Gates | שער מילות מפתח לריצוף/חיפוי; שער אחרי ה-Evaluator שמחזיר לחיפוש נוסף |
 | Evaluator | `evaluate_prices`: מחיר נשמר רק אם הוא מופיע בטקסט של אותה תוצאה |
 | HITL | גרף העדכון של מאגר הידע עוצר ב-`interrupt()` ושואל [Y/N] לפני כתיבת קבצים; שמירת CSV ותקציר באישור |
-| הרחבות | Web-Search (DuckDuckGo) + RAG (BM25 עם הרחבת תחיליות בעברית) |
+| הרחבות | Web-Search (OpenRouter, או DuckDuckGo לפי `web.backend`) + RAG (BM25 עם הרחבת תחיליות בעברית) |
 | LangSmith | `LANGSMITH_TRACING=true` + `LANGSMITH_API_KEY` ב-`.env` — כל ריצת גרף נשלחת לניטור |
 | Streaming | `[INFO] Entering Node: ...` בזמן אמת |
 | עלויות | עלות לכל שלב ובסיום, כולל עלות תאורטית למודלים חינמיים |
@@ -53,7 +89,13 @@ answer_knowledge      evaluate_prices  (Evaluator: פוסל מחיר שלא מו
 
 המסמכים נמצאים ב-`core/agents/renovation/corpus/*.md`. כל מסמך מסומן `static` (ידע מקצועי) או
 `volatile` (מגמות, דגמים). מסמך `volatile` שעברו מאז עדכונו 120 יום (`rag.refresh_days`)
-מוצע לעדכון בהפעלה. אפשר גם להריץ ידנית או מתוזמן:
+מוצע לעדכון בהפעלה.
+
+**למידה אוטומטית**: שאלה שהמאגר לא ידע ונענתה מהרשת נשמרת לבד ב-`corpus/learned/`, רק החלק הקבוע
+(איך מתקינים, מה צריך), בלי מחירים, חנויות ודגמים. רואים ומוחקים בלשונית "מאגר הידע". לכיבוי:
+`rag.learn_from_web: false` ב-`agent.yaml`.
+
+עדכון ידני או מתוזמן של מסמכי `volatile`:
 
 ```powershell
 python -m core.agents.renovation.knowledge --check   # מה דורש עדכון

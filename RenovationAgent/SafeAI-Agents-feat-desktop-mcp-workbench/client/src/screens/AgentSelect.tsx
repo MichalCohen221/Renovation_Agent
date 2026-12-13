@@ -8,6 +8,7 @@ interface Props {
 
 const AGENT_DESCRIPTIONS: Record<string, string> = {
   plumber: "יועץ אינסטלציה ישראלי — שואל שאלות הבהרה ונותן הנחיות מעשיות",
+  renovation: "עוזר שיפוץ — חיפוש מוצרים, השוואת מחירים ותשובות לשאלות שיפוץ",
   device_guide: "מדריך מכשירים — עונה על שאלות מתוך מדריכי הפעלה מקומיים",
 };
 
@@ -51,5 +52,6 @@ export function AgentSelect({ agents, userEmail, keyMasked, onSelect, onLogout }
 function agentIcon(name: string) {
   if (name.includes("plumber")) return "🔧";
   if (name.includes("device")) return "📖";
+  if (name.includes("renovation")) return "🏠";
   return "🤖";
 }

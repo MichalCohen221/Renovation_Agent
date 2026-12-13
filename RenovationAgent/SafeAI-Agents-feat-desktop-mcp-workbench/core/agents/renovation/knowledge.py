@@ -37,11 +37,13 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
+from core.guardrails.policies import MAX_INPUT_CHARS
 from core.guardrails.safeai_proxy import SafeAIProxy
 from core.providers.openrouter import OpenRouterProvider
 from core.security.permissions import PermissionBroker
 from core.tools.rag import Chunk, LexicalIndex, chunk_text, tokenize
-from core.tools.web import web_search
+from core.tools.web import SearchResult, web_search
+from core.tools.web.openrouter_search import openrouter_search
 
 _DIR = Path(__file__).parent
 _CFG = yaml.safe_load((_DIR / "agent.yaml").read_text(encoding="utf-8"))
@@ -67,7 +69,7 @@ CORPUS_DIR = _corpus_dir()
 REFRESH_DAYS = int(_RAG.get("refresh_days", 120))
 
 _FM = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
-_HE_PREFIXES = "הובלמשכ"
+HE_PREFIXES = "הובלמשכ"
 
 
 # --------------------------------------------------------------------------------------
@@ -96,8 +98,12 @@ def _as_date(value) -> dt.date | None:
         return None
 
 
-def load_kb_chunks(corpus_dir: Path = CORPUS_DIR) -> list[Chunk]:
-    """Like tools.rag.load_corpus, but strips front matter and labels chunks by title."""
+def load_kb_chunks(corpus_dir: Path | None = None) -> list[Chunk]:
+    """Like tools.rag.load_corpus, but strips front matter and labels chunks by title.
+    Without a folder: the whole base, including what was learned from the web."""
+    if corpus_dir is None:
+        from core.agents.renovation.learning import learned_chunks
+        return load_kb_chunks(CORPUS_DIR) + learned_chunks()
     chunks: list[Chunk] = []
     if not corpus_dir.exists():
         return chunks
@@ -109,12 +115,12 @@ def load_kb_chunks(corpus_dir: Path = CORPUS_DIR) -> list[Chunk]:
     return chunks
 
 
-def build_index(corpus_dir: Path = CORPUS_DIR) -> LexicalIndex:
+def build_index(corpus_dir: Path | None = None) -> LexicalIndex:
     return LexicalIndex(load_kb_chunks(corpus_dir))
 
 
 # question words and fillers: they match every document and make weak hits look strong
-_STOPWORDS = set("""
+STOPWORDS = set("""
 איך מה מי איזה איזו אילו כמה למה מתי איפה האם יש אין זה זו זאת את של על עם אל גם או אם
 לא כן כל הוא היא הם הן אני אתה אנחנו לי לך לו לה לנו שלי שלך צריך צריכה צריכים אפשר
 כדאי מומלץ טוב יותר פחות הכי בין לפני אחרי כמו רק עוד מאוד עושים לעשות
@@ -124,8 +130,8 @@ _STOPWORDS = set("""
 def expand_query(query: str) -> str:
     """Prepare a Hebrew query for BM25: drop stopwords, and also search each word without
     its glued prefix ('לחדרים' -> 'חדרים'), which a lexical index can't see on its own."""
-    terms = [t for t in tokenize(query) if t not in _STOPWORDS]
-    extra = [t[1:] for t in terms if len(t) > 3 and t[0] in _HE_PREFIXES]
+    terms = [t for t in tokenize(query) if t not in STOPWORDS]
+    extra = [t[1:] for t in terms if len(t) > 3 and t[0] in HE_PREFIXES]
     return " ".join(terms + extra)
 
 
@@ -170,6 +176,13 @@ def _find_stale(state: RefreshState) -> dict:
             "drafts": [], "skipped": []}
 
 
+def _web_results(query: str, broker: PermissionBroker) -> list[SearchResult]:
+    web = _CFG.get("web", {}) or {}
+    if web.get("backend") == "openrouter":
+        return openrouter_search(query, broker=broker, max_results=8, **web["openrouter"])[0]
+    return web_search(query, broker=broker, max_results=8, recency="m", mock=False)
+
+
 def _draft_updates(state: RefreshState, *, broker: PermissionBroker, mock: bool | None) -> dict:
     drafts, skipped = [], []
     provider = OpenRouterProvider(model=_CFG["model"], max_output_tokens=1200,
@@ -181,11 +194,17 @@ def _draft_updates(state: RefreshState, *, broker: PermissionBroker, mock: bool 
     for d in state.get("docs", []):
         meta, body = parse_doc(Path(d["path"]).read_text(encoding="utf-8"))
         query = meta.get("refresh_query") or d["title"]
-        results = web_search(query, broker=broker, max_results=8, recency="m", mock=False)
+        try:
+            results = _web_results(query, broker)
+        except Exception as exc:
+            skipped.append(f"{d['title']}: החיפוש נכשל ({exc})")
+            continue
         if not results:
             skipped.append(f"{d['title']}: החיפוש לא החזיר תוצאות")
             continue
-        ctx = "\n\n".join(f"[{i}] {r.title}\n{r.snippet}\nמקור: {r.url}"
+        # the guardrail caps the whole input, so the results share what the document leaves
+        share = max(150, (MAX_INPUT_CHARS - len(body) - 200) // len(results))
+        ctx = "\n\n".join(f"[{i}] {r.title}\n{r.snippet}"[:share]
                           for i, r in enumerate(results, start=1))
         try:
             res = proxy.complete([

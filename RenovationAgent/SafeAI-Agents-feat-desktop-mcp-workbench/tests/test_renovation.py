@@ -36,7 +36,8 @@ def test_price_route_keeps_only_grounded_offers():
     offers = final["offers"]
     assert [o["price"] for o in offers] == [990.0, 1290.0]  # sorted, the guide has no price
     assert "₪990" in final["final_answer"]
-    assert {"search_prices", "extract_prices", "evaluate_prices", "compose_prices"} <= set(
+    assert {"search_prices", "extract_prices", "check_pages", "evaluate_prices",
+            "compose_prices"} <= set(
         _nodes(final))
 
 
